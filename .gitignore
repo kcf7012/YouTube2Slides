@@ -65,8 +65,8 @@ storage/temp/**
 storage/results/**
 storage/audio/**
 
-# Backup created by tools/migrate_frames_to_subdirs.py
-storage/results-backup-*/
+# Backups created by tools/migrate_frames_to_subdirs.py
+backups/
 
 # Keep directories but ignore contents
 !storage/videos/.gitkeep

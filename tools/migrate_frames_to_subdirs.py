@@ -6,6 +6,7 @@
 """
 import argparse
 import json
+import os
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -30,11 +31,22 @@ def video_id_from_filename(name: str):
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true", help="move files and rewrite JSON")
+    parser.add_argument(
+        "--include-orphans",
+        action="store_true",
+        help="also move flat frames that no result JSON references",
+    )
     args = parser.parse_args()
+
+    if not RESULTS.is_dir():
+        raise SystemExit(f"results directory not found: {RESULTS}")
+    if not FRAMES.is_dir():
+        raise SystemExit(f"frames directory not found: {FRAMES}")
 
     moves = []       # (source, destination)
     rewrites = []    # (result json path, data)
     referenced = set()
+    missing = []     # frames referenced by results but absent on disk
 
     for result_file in sorted(RESULTS.glob("*.json")):
         data = json.loads(result_file.read_text(encoding="utf-8"))
@@ -51,7 +63,7 @@ def main() -> None:
             referenced.add(name)
             source = FRAMES / name
             target = FRAMES / video_id / name
-            new_path = f"storage/frames/{video_id}/{name}"
+            new_path = target.relative_to(ROOT).as_posix()
 
             if target.exists():
                 if frame.get("path") != new_path:
@@ -61,6 +73,8 @@ def main() -> None:
                 moves.append((source, target))
                 frame["path"] = new_path
                 changed = True
+            else:
+                missing.append(name)
 
         translated = result.get("translated_subtitle")
         if translated:
@@ -72,9 +86,15 @@ def main() -> None:
         if changed:
             rewrites.append((result_file, data))
 
-    # Flat files that no result references: classify by filename prefix.
+    # Flat files that no result references: leave them alone unless asked.
+    orphan_count = 0
     for path in sorted(FRAMES.iterdir()):
         if not path.is_file() or path.name in referenced:
+            continue
+        if path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
+            continue
+        orphan_count += 1
+        if not args.include_orphans:
             continue
         video_id = video_id_from_filename(path.name)
         if not video_id:
@@ -83,10 +103,19 @@ def main() -> None:
         if not target.exists():
             moves.append((path, target))
 
-    flat_count = sum(1 for p in FRAMES.iterdir() if p.is_file())
+    flat_count = sum(
+        1 for p in FRAMES.iterdir()
+        if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png"}
+    )
     print(f"flat frame files : {flat_count}")
     print(f"moves planned    : {len(moves)}")
     print(f"json rewrites    : {len(rewrites)}")
+    state = "moving" if args.include_orphans else "skipped; use --include-orphans"
+    print(f"orphan frames    : {orphan_count} ({state})")
+    if missing:
+        print(f"missing files    : {len(missing)} (referenced by results but absent)")
+        for name in missing[:5]:
+            print(f"  missing {name}")
     for source, target in moves[:5]:
         print(f"  move {source.name} -> {target.relative_to(ROOT).as_posix()}")
     if len(moves) > 5:
@@ -97,8 +126,9 @@ def main() -> None:
         return
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    backup = STORAGE / f"results-backup-{stamp}"
-    shutil.copytree(RESULTS, backup)
+    backup = ROOT / "backups" / f"results-{stamp}"
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(RESULTS, backup, dirs_exist_ok=True)
     print(f"backup created   : {backup.relative_to(ROOT).as_posix()}")
 
     moved = 0
@@ -109,7 +139,9 @@ def main() -> None:
             moved += 1
 
     for path, data in rewrites:
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp_path = path.with_suffix(path.suffix + ".tmp")
+        tmp_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp_path, path)
 
     log = STORAGE / f"frames-migration-{stamp}.log"
     log.write_text(
