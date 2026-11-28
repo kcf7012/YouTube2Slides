@@ -243,7 +243,7 @@ function VideoInput({ onSubmit }) {
                 className="api-key-input"
               />
               <small className="help-text">
-                💡 使用 OpenAI Whisper 模型從影片音訊生成字幕。您的 API Key 僅用於此次請求，不會儲存於伺服器
+                💡 使用 OpenAI Whisper 模型從影片音訊生成字幕。您的 API Key 僅用於此次請求，不會儲存於伺服器；留空則使用伺服器端 `backend/.env` 的 OPENAI_API_KEY
               </small>
             </div>
             <div className="info-box" style={{marginTop: '1rem'}}>
