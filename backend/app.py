@@ -27,8 +27,8 @@ VALID_REASONING_EFFORTS = {"low", "medium", "high"}
 _reasoning_effort = os.getenv("OPENAI_REASONING_EFFORT", "low").strip().lower()
 if _reasoning_effort not in VALID_REASONING_EFFORTS:
     raise RuntimeError(
-        "OPENAI_REASONING_EFFORT 設定無效："
-        f"'{os.getenv('OPENAI_REASONING_EFFORT')}'，可用值為 low / medium / high"
+        f"Invalid OPENAI_REASONING_EFFORT: '{os.getenv('OPENAI_REASONING_EFFORT')}'. "
+        "Allowed values: low / medium / high"
     )
 os.environ["OPENAI_REASONING_EFFORT"] = _reasoning_effort
 
