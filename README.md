@@ -6,6 +6,7 @@
 - 智慧斷句與字幕最佳化(支援中/日/韓等 CJK 字元)。
 - 擷取關鍵畫面,生成「逐頁幻燈片」觀看流程。
 - 可選擇翻譯與 AI 產生影片大綱(支援 OpenAI / Claude / Gemini / 本機 Ollama)。
+- 畫質可選 360 / 480 / 720 / 1080,並自動處理 YouTube SABR 串流限制。
 
 ## 功能特色
 
@@ -36,9 +37,10 @@
 
 
 #### 🔧 前置準備(必須)
-1. **安裝 Python 3.9+**
+1. **安裝 Python 3.11+**
    - [下載連結](https://www.python.org/downloads/)
    - 安裝時請勾選 **「Add Python to PATH」**
+   - ⚠️ 專案已升級至 Python 3.11(`backend/pyproject.toml` 要求 `>=3.11`),3.9 / 3.10 會在 `uv sync` 時失敗
 
 
 2. **安裝 Node.js 16+**
@@ -108,7 +110,7 @@
 ### 🍏 macOS / Linux 用戶
 
 #### 🔧 前置準備
-1. **安裝 Python 3.9+、Node.js 16+、ffmpeg**
+1. **安裝 Python 3.11+、Node.js 16+、ffmpeg**
    - macOS: `brew install python node ffmpeg`
    - Ubuntu/Debian: `sudo apt install python3 nodejs npm ffmpeg`
 
@@ -171,54 +173,64 @@ Content-Type: application/json
 GET /api/languages
 ```
 
+### 完整端點列表
+
+| 方法 | 路徑 | 說明 |
+|---|---|---|
+| POST | `/api/video/info` | 取得影片資訊與可用字幕 |
+| POST | `/api/video/process` | 建立處理任務（回傳 `job_id`） |
+| GET | `/api/jobs/{job_id}` | 查詢任務狀態與結果 |
+| GET | `/api/videos/history` | 歷史記錄（前端同步用） |
+| DELETE | `/api/video/{video_id}` | 刪除該影片的檔案與記錄 |
+| GET | `/api/video/{video_id}/download-frames` | 下載影格 ZIP |
+| POST | `/api/translate` | 翻譯單段文字 |
+| GET | `/api/languages` | 支援的翻譯語言 |
+| GET | `/api/ai-providers` | 可用的 AI 提供商 |
+| GET | `/api/ollama/models` | 本機 Ollama 模型列表 |
+| GET | `/health` | 健康檢查 |
+
+`POST /api/video/process` 可選欄位：`quality`（`360` / `480` / `720` / `1080`）、`subtitle_languages`、`translate_to`、`screenshot_position`（`start` / `middle` / `end`）、`screenshot_offset`、`generate_outline`、`ai_provider`、`ai_model`、`api_key`、`use_ai_transcription`、`whisper_api_key`。
+
 ## 專案結構
 
 ```
 YouTube2Slides/
 ├── backend/
 │   ├── app.py                      # FastAPI 主應用
-│   ├── pyproject.toml              # uv 專案設定檔
+│   ├── pyproject.toml              # uv 專案設定（Python >=3.11）
+│   ├── .env.example                # AI API Key 範例（見「已知限制」）
 │   ├── services/
-│   │   ├── youtube.py              # YouTube 影片下載 (yt-dlp)
+│   │   ├── youtube.py              # 下載與字幕（yt-dlp，多客戶端重試）
 │   │   ├── subtitle.py             # 字幕解析、合併、時間軸處理
 │   │   ├── subtitle_optimizer.py   # 字幕斷行與格式優化
-│   │   ├── frame_extractor.py      # 影格擷取 (ffmpeg)
+│   │   ├── frame_extractor.py      # 影格擷取（ffmpeg）
 │   │   ├── translator.py           # Google 翻譯服務
-│   │   ├── ai_translator.py        # AI 翻譯 (OpenAI/Claude/Gemini/Ollama)
+│   │   ├── ai_translator.py        # AI 翻譯（OpenAI/Claude/Gemini/Ollama）
 │   │   ├── ai_outline.py           # AI 大綱生成服務
 │   │   └── audio_transcription.py  # Whisper 音訊轉字幕
-│   ├── models/
-│   │   └── schemas.py              # Pydantic 資料模型
-│   └── utils/                      # 工具函數
+│   └── models/
+│       └── schemas.py              # Pydantic 資料模型
 ├── frontend/
 │   ├── public/
 │   │   └── index.html
 │   ├── src/
 │   │   ├── App.js                  # 主應用組件
 │   │   ├── App.css                 # 全域樣式
-│   │   ├── components/
-│   │   │   ├── VideoInput.js       # 影片輸入表單與 AI 設定
-│   │   │   ├── ProcessingStatus.js # 處理進度顯示
-│   │   │   ├── SlideViewer.js      # 投影片檢視器(含鍵盤導航)
-│   │   │   └── Sidebar.js          # 歷史記錄與資料夾管理
-│   │   ├── api/
-│   │   │   └── api.js              # API 客戶端
-│   │   └── utils/
-│   │       ├── historyManager.js   # localStorage 歷史記錄管理
-│   │       └── settingsManager.js  # 使用者設定管理
+│   │   ├── components/             # VideoInput / ProcessingStatus / SlideViewer / Sidebar
+│   │   ├── api/api.js              # API 客戶端
+│   │   └── utils/                  # historyManager / settingsManager
 │   └── package.json
-├── storage/                        # 後端儲存目錄
-│   └── {job_id}/
-│       ├── video.mp4               # 下載的影片
-│       ├── original_subtitle.srt   # 原始字幕
-│       ├── translated_subtitle.srt # 翻譯後字幕
-│       ├── ai_outline.txt          # AI 生成的大綱
-│       └── frames/                 # 截取的影格
-│           ├── frame_0001.jpg
-│           ├── frame_0002.jpg
-│           └── ...
+├── storage/                        # 後端輸出（扁平結構，以 video_id 命名）
+│   ├── videos/{video_id}.mp4
+│   ├── subtitles/{video_id}.{lang}.srt
+│   ├── subtitles/{video_id}.{lang}.translated.srt
+│   ├── frames/{video_id}_frame_{序號}_{時間}s.jpg
+│   ├── results/{video_id}.json     # 前端歷史記錄來源
+│   └── audio/{video_id}.mp3        # Whisper 暫存，轉錄後刪除
+├── docs/                           # 疑難排解與升級筆記
 ├── setup_and_start.bat             # Windows 自動啟動腳本
 ├── setup_and_start.py              # macOS/Linux 自動啟動腳本
+├── start.sh
 ├── CLAUDE.md                       # Claude Code 專案說明
 └── README.md
 ```
@@ -247,6 +259,44 @@ Error: No subtitles available
 Access to fetch has been blocked by CORS policy
 ```
 **解決方案**: 確認後端 CORS 設定正確,或在生產環境中設定具體的 origin
+
+### 影片資訊或字幕抓取失敗（The page needs to be reloaded / SABR）
+```
+ERROR: [youtube] XXXXX: The page needs to be reloaded.
+```
+**原因**: YouTube 對部分影片強制 SABR 串流,舊版 yt-dlp 的 web 客戶端拿不到可下載格式。
+
+**處理**:
+1. 確認 `backend/pyproject.toml` 的 `yt-dlp` 是近期版本（本專案為 `2026.11.23`）；必要時 `cd backend && uv add "yt-dlp==<最新版>"`
+2. 後端已內建預設 / android / tv / web 多重客戶端重試；若仍失敗，先執行 `uv run yt-dlp -F <URL>` 確認可用格式
+3. 重啟後端後再試
+
+### 選了 1080p 但輸出仍是低畫質
+
+**排查順序**:
+1. 用 `ffprobe storage/videos/<video_id>.mp4` 確認實際解析度，不要只看前端或任務狀態
+2. 確認該影片真的有 1080p 格式：`uv run yt-dlp -F <URL>`
+3. 舊版程式會沿用已下載的檔案；目前版本已強制覆寫。若仍重複，先刪除 `storage/videos/<video_id>.mp4` 再重跑
+
+## 文件索引
+
+| 文件 | 內容 |
+|---|---|
+| `docs/yt_dlp_download_error_analysis.md` | yt-dlp 403 / SABR 錯誤分析與解法 |
+| `docs/upgrade_python_and_requirements.md` | Python 3.11 升級與 uv 套件管理 |
+| `CLAUDE.md` | 專案架構與開發慣例（交接用） |
+
+目前沒有獨立的逐步教學文件；操作流程見本文「快速啟動說明」，以及前端表單上的提示文字。
+
+## 已知限制
+
+- 任務狀態存在後端記憶體中，重啟後進行中的任務會消失（已完成結果仍在 `storage/results/`）。
+- 同一 `video_id` 重新處理會覆寫既有影片、影格與結果。
+- 1080p 的影片與影格檔案明顯較大（實測 19 MB → 58 MB）。
+- AI API Key 優先用前端表單輸入的內容；留空時改用 `backend/.env`（後端啟動時載入）。兩者都不會寫入伺服器。
+- 預設 OpenAI 模型為 `gpt-6.2-sol`；思考強度可用 `OPENAI_REASONING_EFFORT` 設定（`low` / `medium` / `high`，預設 `low`）。
+- Whisper 字幕生成目前必須在前端填寫 OpenAI Key（前端會擋空值），不會套用 `.env`。
+- 翻譯快取與 Groq Whisper 尚未包含在此版本。
 
 ## 未來改進
 
