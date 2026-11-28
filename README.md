@@ -308,7 +308,7 @@ ERROR: [youtube] XXXXX: The page needs to be reloaded.
 - 預設 OpenAI 模型為 `gpt-6.2-sol`；思考強度可用 `OPENAI_REASONING_EFFORT` 設定（`low` / `medium` / `high`，預設 `low`）。
 - Whisper 字幕生成目前必須在前端填寫 OpenAI Key（前端會擋空值），不會套用 `.env`。
 - AI 翻譯失敗時任務會標記為 `failed`（不再用原文或 Google 翻譯補齊後回報成功）。
-- AI 大綱失敗目前只記 log 並略過，任務仍為完成。
+- AI 大綱失敗同樣會讓任務標記為 `failed`。
 - 翻譯快取與 Groq Whisper 尚未包含在此版本。
 
 ## 未來改進
