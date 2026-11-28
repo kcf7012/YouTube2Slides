@@ -8,12 +8,14 @@ from pathlib import Path
 from PIL import Image
 import io
 
+from paths import FRAMES_DIR, public_path
+
 
 class FrameExtractor:
     """Extract frames from video at specified timestamps"""
 
-    def __init__(self, output_dir: str = "../storage/frames"):
-        self.output_dir = Path(output_dir)
+    def __init__(self, output_dir: str = None):
+        self.output_dir = Path(output_dir) if output_dir else FRAMES_DIR
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
     def extract_frame_at_timestamp(
@@ -104,7 +106,7 @@ class FrameExtractor:
                 frames.append({
                     'index': i + 1,
                     'timestamp': timestamp,
-                    'path': str(output_path),
+                    'path': public_path(output_path),
                     'filename': output_filename,
                     'size_bytes': file_size
                 })
