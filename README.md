@@ -294,13 +294,23 @@ ERROR: [youtube] XXXXX: The page needs to be reloaded.
 舊版的影格直接放在 `storage/frames/`。若你是從舊版升級，先 dry-run 再執行遷移：
 
 ```bash
-python tools/migrate_frames_to_subdirs.py           # 只列出將搬移的檔案
-python tools/migrate_frames_to_subdirs.py --apply   # 實際搬移並更新結果 JSON
+uv run python tools/migrate_frames_to_subdirs.py           # 只列出將搬移的檔案
+uv run python tools/migrate_frames_to_subdirs.py --apply   # 實際搬移並更新結果 JSON
 ```
 
 - 影格會搬到 `storage/frames/{video_id}/`，只搬不刪
 - 執行前會備份 `results/` 到 `backups/results-<timestamp>/`
 - 沒有被任何結果引用的孤兒檔預設不動，需要時加 `--include-orphans`
+- 舊結構中以 `{video_id}_` 開頭的 `.jpg` / `.png` 會視為該影片的影格
+
+### 執行測試
+
+```bash
+cd backend
+uv run python -m unittest discover -s tests -t .
+```
+
+測試使用暫存目錄，不會寫入或刪除 `storage/` 內的正式資料。
 
 ## 文件索引
 
@@ -319,7 +329,9 @@ python tools/migrate_frames_to_subdirs.py --apply   # 實際搬移並更新結�
 - 1080p 的影片與影格檔案明顯較大（實測 19 MB → 58 MB）。
 - AI API Key 優先用前端表單輸入的內容；留空時改用 `backend/.env`（後端啟動時載入）。兩者都不會寫入伺服器。
 - 預設 OpenAI 模型為 `gpt-6.2-sol`；思考強度可用 `OPENAI_REASONING_EFFORT` 設定（`low` / `medium` / `high`，預設 `low`）。
-- Whisper 字幕生成目前必須在前端填寫 OpenAI Key（前端會擋空值），不會套用 `.env`。
+- Whisper 字幕生成與 AI 翻譯相同：前端金鑰優先，留空時使用 `backend/.env` 的 `OPENAI_API_KEY`。
+- **金鑰信任模型**：後端 `.env` 的金鑰會被未帶金鑰的請求使用，且服務沒有認證。請只在信任的網路使用；若要對外開放，請加驗證並把 `--host` 改成 `127.0.0.1` 或反向代理。
+- 重新處理時若部分影格擷取失敗，會保留舊影格（不清空），避免誤刪；長期可能累積孤兒檔，需人工清理。
 - AI 翻譯失敗時任務會標記為 `failed`（不再用原文或 Google 翻譯補齊後回報成功）。
 - AI 大綱失敗同樣會讓任務標記為 `failed`。
 - 翻譯快取與 Groq Whisper 尚未包含在此版本。
