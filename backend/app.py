@@ -578,33 +578,25 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                 progress=92,
                 message=f"使用 {request.ai_provider.value} 產生大綱..."
             )
-            try:
-                subtitle_texts = [seg.text for seg in segments]
+            subtitle_texts = [seg.text for seg in segments]
 
-                outline_result = ai_outline_service.generate_outline(
-                    video_title=title,
-                    video_description=video_info.get('description', ''),
-                    subtitles=subtitle_texts,
-                    provider=request.ai_provider.value,
-                    model=request.ai_model,
-                    api_key=request.api_key
-                )
-                ai_outline = outline_result.get('outline')
-                ai_provider_used = outline_result.get('provider')
-                log_job_progress(
-                    job_id,
-                    step="ai_outline",
-                    progress=95,
-                    message="AI 大綱產生完成"
-                )
-            except Exception as e:
-                print(f"AI outline generation failed: {str(e)}")
-                log_job_progress(
-                    job_id,
-                    step="ai_outline",
-                    progress=95,
-                    message="AI 大綱產生失敗，略過"
-                )
+            # AI 大綱失敗時讓任務失敗，不靜默略過
+            outline_result = ai_outline_service.generate_outline(
+                video_title=title,
+                video_description=video_info.get('description', ''),
+                subtitles=subtitle_texts,
+                provider=request.ai_provider.value,
+                model=request.ai_model,
+                api_key=request.api_key
+            )
+            ai_outline = outline_result.get('outline')
+            ai_provider_used = outline_result.get('provider')
+            log_job_progress(
+                job_id,
+                step="ai_outline",
+                progress=95,
+                message="AI 大綱產生完成"
+            )
         else:
             log_job_progress(
                 job_id,
