@@ -67,6 +67,8 @@ storage/audio/**
 
 # Backups created by tools/migrate_frames_to_subdirs.py
 backups/
+# Legacy backup location from the first version of the script
+storage/results-backup-*/
 
 # Keep directories but ignore contents
 !storage/videos/.gitkeep
