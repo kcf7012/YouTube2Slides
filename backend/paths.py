@@ -33,5 +33,16 @@ def public_path(path: Path) -> str:
 
 
 def from_public(rel_path: str) -> Path:
-    """Turn a public path (``storage/...``) back into an absolute path."""
-    return PROJECT_DIR / rel_path
+    """Turn a public path (``storage/...``) back into an absolute path.
+
+    Rejects absolute paths, ``..`` segments and anything outside storage.
+    """
+    rel = (rel_path or "").replace("\\", "/")
+    candidate = Path(rel)
+    if not rel or candidate.is_absolute() or ".." in candidate.parts:
+        raise ValueError(f"Invalid storage path: {rel_path!r}")
+
+    resolved = (PROJECT_DIR / candidate).resolve()
+    if not resolved.is_relative_to(STORAGE_DIR.resolve()):
+        raise ValueError(f"Path outside storage: {rel_path!r}")
+    return resolved
