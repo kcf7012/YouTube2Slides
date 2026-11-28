@@ -12,6 +12,7 @@ import uuid
 import zipfile
 import io
 import json
+import os
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, List
@@ -21,6 +22,25 @@ from dotenv import load_dotenv
 # 前端未填 AI 金鑰時，改用 backend/.env 的設定（必須在服務初始化之前載入）
 load_dotenv(Path(__file__).parent / ".env")
 
+# 驗證 OpenAI 思考強度設定，錯誤在啟動時就暴露（而不是等到跑任務才失敗）
+VALID_REASONING_EFFORTS = {"low", "medium", "high"}
+_reasoning_effort = os.getenv("OPENAI_REASONING_EFFORT", "low").strip().lower()
+if _reasoning_effort not in VALID_REASONING_EFFORTS:
+    raise RuntimeError(
+        "OPENAI_REASONING_EFFORT 設定無效："
+        f"'{os.getenv('OPENAI_REASONING_EFFORT')}'，可用值為 low / medium / high"
+    )
+os.environ["OPENAI_REASONING_EFFORT"] = _reasoning_effort
+
+from paths import (
+    STORAGE_DIR,
+    VIDEOS_DIR,
+    FRAMES_DIR,
+    SUBTITLES_DIR,
+    RESULTS_DIR,
+    ensure_dirs,
+    public_path,
+)
 from models.schemas import (
     VideoInfoRequest,
     VideoInfoResponse,
@@ -58,7 +78,7 @@ app.add_middleware(
 )
 
 # Mount static files
-app.mount("/storage", StaticFiles(directory="../storage"), name="storage")
+app.mount("/storage", StaticFiles(directory=str(STORAGE_DIR)), name="storage")
 
 # Initialize services
 youtube_service = YouTubeService()
@@ -75,8 +95,7 @@ jobs: Dict[str, Dict] = {}
 
 
 HISTORY_MAX_ENTRIES = 200  # Increased to keep more history events
-RESULTS_DIR = Path("../storage/results")
-RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+ensure_dirs()
 
 
 def save_result_to_file(job_id: str, video_id: str, result_data: dict):
@@ -482,8 +501,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                     progress_callback=translation_progress
                 )
 
-            from pathlib import Path
-            translated_subtitle_dir = Path("../storage/subtitles")
+            translated_subtitle_dir = SUBTITLES_DIR
             translated_subtitle_path = str(translated_subtitle_dir / f"{video_id}.{request.translate_to}.translated.srt")
 
             with open(translated_subtitle_path, 'w', encoding='utf-8') as f:
@@ -549,7 +567,9 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
         frame_max_widths = {"360": 640, "480": 854, "720": 1280, "1080": 1920}
         max_frame_width = frame_max_widths.get(request.quality.value, 1280)
         for i, frame in enumerate(frames_data):
-            frame_extractor.compress_frame(frame['path'], quality=85, max_width=max_frame_width)
+            frame_extractor.compress_frame(
+                str(FRAMES_DIR / frame['filename']), quality=85, max_width=max_frame_width
+            )
             if translated_subtitle_texts and i < len(translated_subtitle_texts):
                 frame['subtitle_translated'] = translated_subtitle_texts[i]
 
@@ -620,7 +640,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             processing_time=processing_time,
             ai_outline=ai_outline,
             ai_provider=ai_provider_used,
-            translated_subtitle=translated_subtitle_path
+            translated_subtitle=public_path(Path(translated_subtitle_path)) if translated_subtitle_path else None
         )
 
         result_dict = result.dict()
@@ -747,8 +767,8 @@ async def download_all_frames(video_id: str):
     """
     try:
         # 檢查兩種可能的目錄結構
-        frames_dir_nested = Path(f"../storage/frames/{video_id}")
-        frames_dir_flat = Path("../storage/frames")
+        frames_dir_nested = FRAMES_DIR / video_id
+        frames_dir_flat = FRAMES_DIR
 
         frame_files = []
 
@@ -806,13 +826,13 @@ async def delete_video(video_id: str):
         deleted_items["frames"] = frame_extractor.cleanup_frames(video_id)
 
         # Delete video file
-        video_path = Path(f"../storage/videos/{video_id}.mp4")
+        video_path = VIDEOS_DIR / f"{video_id}.mp4"
         if video_path.exists():
             video_path.unlink()
             deleted_items["video"] = True
 
         # Delete subtitle files
-        subtitles_dir = Path(f"../storage/subtitles")
+        subtitles_dir = SUBTITLES_DIR
         if subtitles_dir.exists():
             subtitle_files = list(subtitles_dir.glob(f"{video_id}*.srt"))
             for subtitle_file in subtitle_files:
@@ -820,7 +840,7 @@ async def delete_video(video_id: str):
                 deleted_items["subtitles"] += 1
 
         # Delete result JSON
-        result_path = Path(f"../storage/results/{video_id}.json")
+        result_path = RESULTS_DIR / f"{video_id}.json"
         if result_path.exists():
             result_path.unlink()
             deleted_items["results"] = True
@@ -841,10 +861,7 @@ async def health_check():
 
 if __name__ == "__main__":
     # Create storage directories
-    Path("../storage/videos").mkdir(parents=True, exist_ok=True)
-    Path("../storage/frames").mkdir(parents=True, exist_ok=True)
-    Path("../storage/subtitles").mkdir(parents=True, exist_ok=True)
-    Path("../storage/results").mkdir(parents=True, exist_ok=True)
+    ensure_dirs()
 
     uvicorn.run(
         "app:app",

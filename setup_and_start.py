@@ -14,6 +14,9 @@ import tempfile
 import shutil
 from pathlib import Path
 
+# Windows 上安裝 ffmpeg 的目的地（可用環境變數覆寫）
+WINDOWS_FFMPEG_DIR = Path(os.environ.get("FFMPEG_INSTALL_DIR", "C:/ffmpeg"))
+
 # 設定 Windows 終端機的 UTF-8 編碼
 if platform.system() == 'Windows':
     import codecs
@@ -87,7 +90,7 @@ def install_ffmpeg_windows():
         zip_file = tmp.name
 
     print("[安裝] 正在解壓縮 ffmpeg...")
-    ffmpeg_dir = Path("C:/ffmpeg")
+    ffmpeg_dir = WINDOWS_FFMPEG_DIR
     ffmpeg_dir.mkdir(exist_ok=True)
 
     import zipfile
@@ -104,7 +107,7 @@ def install_ffmpeg_windows():
         # 加入當前進程的 PATH
         current_path = os.environ.get('PATH', '')
         if bin_path not in current_path:
-            os.environ['PATH'] = f"{bin_path};{current_path}"
+            os.environ['PATH'] = f"{bin_path}{os.pathsep}{current_path}"
 
         # 永久設定系統 PATH（使用 PowerShell）
         try:
@@ -226,7 +229,7 @@ def check_and_install_dependencies():
 
     # 如果系統 PATH 中沒有 ffmpeg，檢查本地安裝
     if not ffmpeg_found and system == "Windows":
-        local_ffmpeg_dir = Path("C:/ffmpeg")
+        local_ffmpeg_dir = WINDOWS_FFMPEG_DIR
         if local_ffmpeg_dir.exists():
             bin_dirs = list(local_ffmpeg_dir.glob("ffmpeg-*/bin"))
             if bin_dirs:
@@ -235,7 +238,7 @@ def check_and_install_dependencies():
                 current_path = os.environ.get('PATH', '')
                 ffmpeg_bin = str(ffmpeg_path)
                 if ffmpeg_bin not in current_path:
-                    os.environ['PATH'] = f"{ffmpeg_bin};{current_path}"
+                    os.environ['PATH'] = f"{ffmpeg_bin}{os.pathsep}{current_path}"
                     print(f"✓ ffmpeg 已安裝（在 {ffmpeg_bin}）")
                     ffmpeg_found = True
 
@@ -347,7 +350,7 @@ def start_services(ffmpeg_path=None):
         ffmpeg_bin = str(ffmpeg_path)
         current_path = env.get('PATH', '')
         if ffmpeg_bin not in current_path:
-            env['PATH'] = f"{ffmpeg_bin};{current_path}"
+            env['PATH'] = f"{ffmpeg_bin}{os.pathsep}{current_path}"
             print(f"[提示] 已將 ffmpeg 路徑加入服務環境變數: {ffmpeg_bin}")
 
     # 啟動後端
@@ -430,6 +433,9 @@ def start_services(ffmpeg_path=None):
 
 def main():
     """主函數"""
+    # 不論從哪個目錄執行，都以專案根目錄為工作目錄
+    os.chdir(Path(__file__).resolve().parent)
+
     print_header()
 
     # 本腳本由實際使用的 Python 執行，先確認版本符合 pyproject 要求

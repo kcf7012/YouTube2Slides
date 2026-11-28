@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import './VideoInput.css';
 import { getSettings, saveSettings, getDefaultSettings } from '../utils/settingsManager';
+import { API_BASE_URL } from '../api/api';
 
 const DEFAULT_OPENAI_MODEL = 'gpt-6.2-sol';
 const OPENAI_MODELS = [
@@ -62,7 +63,7 @@ function VideoInput({ onSubmit }) {
   const loadOllamaModels = async () => {
     setLoadingOllamaModels(true);
     try {
-      const response = await fetch('http://localhost:8000/api/ollama/models');
+      const response = await fetch(`${API_BASE_URL}/api/ollama/models`);
       const data = await response.json();
       if (data.models && data.models.length > 0) {
         setOllamaModels(data.models);

@@ -8,14 +8,16 @@ from pathlib import Path
 from typing import Dict, Optional
 from openai import OpenAI
 
+from paths import AUDIO_DIR, SUBTITLES_DIR
+
 
 class AudioTranscriptionService:
     """Service for transcribing audio using OpenAI Whisper"""
 
     def __init__(self):
-        self.audio_dir = Path("../storage/audio")
+        self.audio_dir = AUDIO_DIR
         self.audio_dir.mkdir(parents=True, exist_ok=True)
-        self.subtitle_dir = Path("../storage/subtitles")
+        self.subtitle_dir = SUBTITLES_DIR
         self.subtitle_dir.mkdir(parents=True, exist_ok=True)
 
     def extract_audio_from_video(self, video_path: str, video_id: str) -> str:

@@ -7,10 +7,12 @@ import yt_dlp
 from typing import Dict, List, Optional
 from pathlib import Path
 
+from paths import SUBTITLES_DIR, VIDEOS_DIR
+
 
 class YouTubeService:
-    def __init__(self, download_path: str = "../storage/videos"):
-        self.download_path = Path(download_path)
+    def __init__(self, download_path: str = None):
+        self.download_path = Path(download_path) if download_path else VIDEOS_DIR
         self.download_path.mkdir(parents=True, exist_ok=True)
 
     def get_video_info(self, url: str) -> Dict:
@@ -328,7 +330,7 @@ class YouTubeService:
             manual_subtitle_keys.update(normalize_codes(code))
 
         video_id = self._extract_video_id(url)
-        subtitle_dir = Path("../storage/subtitles")
+        subtitle_dir = SUBTITLES_DIR
         subtitle_dir.mkdir(parents=True, exist_ok=True)
 
         def is_auto_caption(lang_code: str, variant_code: str) -> bool:
