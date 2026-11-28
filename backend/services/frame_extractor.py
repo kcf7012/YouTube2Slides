@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 import io
 
-from paths import FRAMES_DIR, public_path
+from paths import FRAMES_DIR, public_path, is_valid_video_id
 
 
 class FrameExtractor:
@@ -91,11 +91,7 @@ class FrameExtractor:
         video_dir = self.output_dir / video_id
         video_dir.mkdir(parents=True, exist_ok=True)
 
-        # 清掉同一支影片的舊影格，避免時間點變動後留下孤兒檔
-        for old_frame in video_dir.glob("frame_*.jpg"):
-            old_frame.unlink(missing_ok=True)
-        for old_frame in video_dir.glob("*.png"):
-            old_frame.unlink(missing_ok=True)
+        written_names = set()
 
         for i, timestamp in enumerate(timestamps):
             try:
@@ -113,6 +109,7 @@ class FrameExtractor:
 
                 # Get file size
                 file_size = output_path.stat().st_size
+                written_names.add(output_filename)
 
                 frames.append({
                     'index': i + 1,
@@ -131,6 +128,17 @@ class FrameExtractor:
                 error_message = e.stderr.decode() if e.stderr else str(e)
                 print(f"Warning: Failed to extract frame at {timestamp}s: {error_message}")
                 continue
+
+        # 全部成功才清掉舊影格；空清單或部分失敗時保留舊檔，避免資料損失
+        if total_frames and len(frames) == total_frames:
+            stale = list(video_dir.glob("frame_*.jpg")) + list(video_dir.glob("*.png"))
+            for old_frame in stale:
+                if old_frame.name in written_names:
+                    continue
+                try:
+                    old_frame.unlink()
+                except OSError as e:
+                    print(f"Warning: Failed to remove stale frame {old_frame.name}: {e}")
 
         return frames
 
@@ -287,25 +295,45 @@ class FrameExtractor:
         """
         deleted_count = 0
 
-        # 縱深防禦：video_id 只能是單一檔名，且解析後必須仍在 frames/ 內
-        if not video_id or video_id in {".", ".."} or Path(video_id).name != video_id:
+        # 縱深防禦：與 API 入口使用同一組 11 碼規則
+        if not is_valid_video_id(video_id):
             return 0
+
         base_dir = self.output_dir.resolve()
-        video_dir = (self.output_dir / video_id).resolve()
-        if not video_dir.is_relative_to(base_dir):
+        raw_dir = self.output_dir / video_id
+        try:
+            video_dir = raw_dir.resolve()
+        except (OSError, RuntimeError):
+            # symlink 迴圈或無法解析：視為沒有可刪的東西
+            return 0
+
+        # 只允許 base_dir 的直接子項；名稱比較需忽略大小寫
+        # （Windows/macOS 的 resolve() 會回報磁碟上的真實大小寫）
+        if (
+            raw_dir.is_symlink()
+            or video_dir.parent != base_dir
+            or video_dir.name.casefold() != video_id.casefold()
+        ):
             return 0
 
         # 新結構：每支影片一個子資料夾
         if video_dir.is_dir():
-            deleted_count += sum(1 for path in video_dir.rglob("*") if path.is_file())
+            before = sum(1 for path in video_dir.rglob("*") if path.is_file())
             shutil.rmtree(video_dir, ignore_errors=True)
+            remaining = (
+                sum(1 for path in video_dir.rglob("*") if path.is_file())
+                if video_dir.is_dir()
+                else 0
+            )
+            deleted_count += max(before - remaining, 0)
 
-        # 舊結構：影格直接放在 frames/，檔名含 video_id
-        for frame_file in self.output_dir.glob(f"{video_id}_frame_*.jpg"):
-            try:
-                frame_file.unlink()
-                deleted_count += 1
-            except Exception as e:
-                print(f"Warning: Failed to delete {frame_file}: {e}")
+        # 舊結構：與下載端點使用相同範圍
+        for pattern in (f"{video_id}_*.jpg", f"{video_id}_*.png"):
+            for frame_file in self.output_dir.glob(pattern):
+                try:
+                    frame_file.unlink()
+                    deleted_count += 1
+                except Exception as e:
+                    print(f"Warning: Failed to delete {frame_file}: {e}")
 
         return deleted_count
