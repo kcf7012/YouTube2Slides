@@ -45,10 +45,9 @@ class FromPublicTests(unittest.TestCase):
         ]
         for patcher in self.patches:
             patcher.start()
+            self.addCleanup(patcher.stop)
 
     def tearDown(self):
-        for patcher in self.patches:
-            patcher.stop()
         shutil.rmtree(self.tmp_root, ignore_errors=True)
 
     def test_round_trip(self):

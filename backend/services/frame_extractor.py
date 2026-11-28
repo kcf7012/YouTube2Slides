@@ -2,12 +2,10 @@
 Video frame extraction service using ffmpeg
 """
 import ffmpeg
-import os
 import shutil
-from typing import List, Dict, Tuple
+from typing import List, Dict
 from pathlib import Path
 from PIL import Image
-import io
 
 from paths import FRAMES_DIR, public_path, is_valid_video_id
 
@@ -312,6 +310,7 @@ class FrameExtractor:
         if (
             raw_dir.is_symlink()
             or video_dir.parent != base_dir
+            or not video_dir.name.isascii()
             or video_dir.name.casefold() != video_id.casefold()
         ):
             return 0
@@ -333,7 +332,7 @@ class FrameExtractor:
                 try:
                     frame_file.unlink()
                     deleted_count += 1
-                except Exception as e:
+                except OSError as e:
                     print(f"Warning: Failed to delete {frame_file}: {e}")
 
         return deleted_count
