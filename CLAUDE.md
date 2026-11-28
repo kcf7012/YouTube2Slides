@@ -144,7 +144,7 @@ storage/
 ├── videos/{video_id}.mp4
 ├── subtitles/{video_id}.{lang}.srt
 ├── subtitles/{video_id}.{lang}.translated.srt
-├── frames/{video_id}_frame_{序號}_{時間}s.jpg
+├── frames/{video_id}/frame_{序號}_{時間}s.jpg   # 每支影片一個子資料夾
 ├── results/{video_id}.json        # 前端歷史記錄來源
 └── audio/{video_id}.mp3           # Whisper 暫存，轉錄後刪除
 ```

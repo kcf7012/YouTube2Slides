@@ -86,10 +86,14 @@ class FrameExtractor:
         height = resolution_map.get(resolution, 720)
         total_frames = len(timestamps)
 
+        # 每支影片使用自己的子資料夾，避免所有影格混在同一層
+        video_dir = self.output_dir / video_id
+        video_dir.mkdir(parents=True, exist_ok=True)
+
         for i, timestamp in enumerate(timestamps):
             try:
-                output_filename = f"{video_id}_frame_{i+1:04d}_{timestamp:.2f}s.jpg"
-                output_path = self.output_dir / output_filename
+                output_filename = f"frame_{i+1:04d}_{timestamp:.2f}s.jpg"
+                output_path = video_dir / output_filename
 
                 (
                     ffmpeg
@@ -272,12 +276,26 @@ class FrameExtractor:
 
     def cleanup_frames(self, video_id: str):
         """
-        Delete all frames for a specific video
+        Delete all frames for a specific video（支援子資料夾與舊的扁平結構）
         """
-        pattern = f"{video_id}_frame_*.jpg"
         deleted_count = 0
 
-        for frame_file in self.output_dir.glob(pattern):
+        # 新結構：每支影片一個子資料夾
+        video_dir = self.output_dir / video_id
+        if video_dir.is_dir():
+            for frame_file in video_dir.glob("*"):
+                try:
+                    frame_file.unlink()
+                    deleted_count += 1
+                except Exception as e:
+                    print(f"Warning: Failed to delete {frame_file}: {e}")
+            try:
+                video_dir.rmdir()
+            except OSError:
+                pass
+
+        # 舊結構：影格直接放在 frames/，檔名含 video_id
+        for frame_file in self.output_dir.glob(f"{video_id}_frame_*.jpg"):
             try:
                 frame_file.unlink()
                 deleted_count += 1

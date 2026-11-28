@@ -24,7 +24,8 @@ load_dotenv(Path(__file__).parent / ".env")
 
 # 驗證 OpenAI 思考強度設定，錯誤在啟動時就暴露（而不是等到跑任務才失敗）
 VALID_REASONING_EFFORTS = {"low", "medium", "high"}
-_reasoning_effort = os.getenv("OPENAI_REASONING_EFFORT", "low").strip().lower()
+# 空字串（例如 .env 寫了 OPENAI_REASONING_EFFORT=）視同未設定
+_reasoning_effort = (os.getenv("OPENAI_REASONING_EFFORT") or "").strip().lower() or "low"
 if _reasoning_effort not in VALID_REASONING_EFFORTS:
     raise RuntimeError(
         f"Invalid OPENAI_REASONING_EFFORT: '{os.getenv('OPENAI_REASONING_EFFORT')}'. "
@@ -40,6 +41,7 @@ from paths import (
     RESULTS_DIR,
     ensure_dirs,
     public_path,
+    from_public,
 )
 from models.schemas import (
     VideoInfoRequest,
@@ -568,7 +570,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
         max_frame_width = frame_max_widths.get(request.quality.value, 1280)
         for i, frame in enumerate(frames_data):
             frame_extractor.compress_frame(
-                str(FRAMES_DIR / frame['filename']), quality=85, max_width=max_frame_width
+                str(from_public(frame['path'])), quality=85, max_width=max_frame_width
             )
             if translated_subtitle_texts and i < len(translated_subtitle_texts):
                 frame['subtitle_translated'] = translated_subtitle_texts[i]
