@@ -370,21 +370,30 @@ Output ({len(texts)} translations):"""
             raise ValueError("OPENAI_API_KEY not configured")
 
         client = OpenAI(api_key=used_api_key)
-        model_name = model or "gpt-4o-mini"
+        model_name = model or "gpt-6.2-sol"
+
+        # GPT-5/6 支援思考強度，可用 OPENAI_REASONING_EFFORT 調整（low/medium/high）
+        reasoning_kwargs = {}
+        if model_name.startswith(("gpt-5", "gpt-6")):
+            reasoning_kwargs["reasoning"] = {"effort": os.getenv("OPENAI_REASONING_EFFORT", "low")}
 
         prompt = self._get_translation_prompt(source_lang, target_lang, texts)
 
-        response = client.chat.completions.create(
+        response = client.responses.create(
             model=model_name,
-            messages=[
-                {"role": "system", "content": "You are a professional translator specializing in subtitle translation."},
-                {"role": "user", "content": prompt}
-            ],
-            temperature=0.3,
-            max_tokens=4000
+            instructions="You are a professional translator specializing in subtitle translation.",
+            input=prompt,
+            max_output_tokens=16000,
+            **reasoning_kwargs
         )
 
-        response_text = response.choices[0].message.content
+        if response.status == "incomplete":
+            reason = response.incomplete_details.reason if response.incomplete_details else "unknown"
+            raise Exception(f"OpenAI response incomplete: {reason}")
+
+        response_text = response.output_text
+        if not response_text:
+            raise Exception("OpenAI returned no text")
         translations = self._parse_translation_response(response_text, len(texts))
 
         # Fallback if parsing failed
