@@ -258,17 +258,26 @@ Output ({len(texts)} translations):"""
                 else:
                     raise ValueError(f"Unsupported provider: {provider}")
 
-                # Verify translation count matches
-                if len(translated_batch) != len(batch):
-                    print(f"[WARNING] Batch {batch_num}: Expected {len(batch)} translations, got {len(translated_batch)}")
-                    print(f"[WARNING] Original batch: {batch[:3]}...")
-                    print(f"[WARNING] Translated batch: {translated_batch[:3] if translated_batch else 'EMPTY'}...")
-
-                    # Pad with original text if missing translations
+                # 翻譯數量不符代表有字幕漏翻，不可用原文補齊後回報成功
+                if len(translated_batch) < len(batch):
+                    missing = [
+                        i for i in range(len(translated_batch), len(batch))
+                        if batch[i].strip()
+                    ]
+                    if missing:
+                        raise Exception(
+                            f"Batch {batch_num}: 缺少 {len(missing)} 筆翻譯"
+                            f"（索引 {missing[:5]}），預期 {len(batch)} 筆，"
+                            f"實際 {len(translated_batch)} 筆"
+                        )
+                    # 空白字幕本來就沒有內容，保留空白即可
                     while len(translated_batch) < len(batch):
-                        missing_index = len(translated_batch)
-                        print(f"[WARNING] Missing translation at index {missing_index}, using original: '{batch[missing_index]}'")
-                        translated_batch.append(batch[missing_index])
+                        translated_batch.append(batch[len(translated_batch)])
+                elif len(translated_batch) > len(batch):
+                    raise Exception(
+                        f"Batch {batch_num}: 翻譯數量多於原文"
+                        f"（預期 {len(batch)} 筆，實際 {len(translated_batch)} 筆）"
+                    )
 
                 all_translations.extend(translated_batch)
                 print(f"[AI Translator] Batch {batch_num} completed: {len(translated_batch)} translations")
@@ -277,8 +286,8 @@ Output ({len(texts)} translations):"""
                 print(f"[ERROR] Translation batch {batch_num} failed: {str(e)}")
                 import traceback
                 traceback.print_exc()
-                # Fallback: return original text if translation fails
-                all_translations.extend(batch)
+                # 翻譯失敗必須讓任務失敗，不能用原文補齊後假裝成功
+                raise
 
         print(f"[AI Translator] Translation complete: {len(all_translations)}/{len(texts)} items")
         return all_translations
