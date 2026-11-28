@@ -7,9 +7,12 @@
 import argparse
 import json
 import os
+import re
 import shutil
 from datetime import datetime
 from pathlib import Path
+
+VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 ROOT = Path(__file__).resolve().parent.parent
 STORAGE = ROOT / "storage"
@@ -52,7 +55,8 @@ def main() -> None:
         data = json.loads(result_file.read_text(encoding="utf-8"))
         result = data.get("result", data)
         video_id = result.get("video_id") or data.get("video_id")
-        if not video_id:
+        if not video_id or not VIDEO_ID_PATTERN.fullmatch(str(video_id)):
+            print(f"skipped result (invalid video_id): {result_file.name} ({video_id!r})")
             continue
 
         changed = False
@@ -125,10 +129,18 @@ def main() -> None:
         print("dry run only; re-run with --apply to execute")
         return
 
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    if not moves and not rewrites:
+        print("nothing to do; no backup created")
+        return
+
+    # 清掉上次中斷留下的暫存檔
+    for tmp_file in RESULTS.glob("*.json.tmp"):
+        tmp_file.unlink(missing_ok=True)
+
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     backup = ROOT / "backups" / f"results-{stamp}"
     backup.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(RESULTS, backup, dirs_exist_ok=True)
+    shutil.copytree(RESULTS, backup)
     print(f"backup created   : {backup.relative_to(ROOT).as_posix()}")
 
     moved = 0
