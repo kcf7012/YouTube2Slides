@@ -40,6 +40,10 @@ ENV/
 # Claude settings (local configuration)
 .claude/settings.local.json
 
+# Playwright CLI artifacts
+.playwright-cli/
+.playwright/
+
 # React / Node
 node_modules/
 npm-debug.log*

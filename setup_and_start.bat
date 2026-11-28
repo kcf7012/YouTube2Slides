@@ -18,7 +18,7 @@ where python >nul 2>&1
 if %errorlevel% neq 0 (
     echo [ERROR] Python not found in PATH
     echo.
-    echo Please install Python 3.9+ from: https://www.python.org
+    echo Please install Python 3.11+ from: https://www.python.org
     echo Or run this script as Administrator for automatic installation
     echo.
     pause
@@ -50,8 +50,11 @@ echo.
 echo [CHECK] Checking ffmpeg...
 where ffmpeg >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [WARNING] ffmpeg not found - optional for video processing
-    echo [INFO] You can install it from: https://ffmpeg.org
+    echo [ERROR] ffmpeg not found - required for frame extraction
+    echo [INFO] Install it from: https://ffmpeg.org and add bin to PATH
+    echo.
+    pause
+    exit /b 1
 ) else (
     for /f "tokens=*" %%i in ('where ffmpeg') do echo [OK] ffmpeg found: %%i
 )
@@ -102,6 +105,10 @@ if not exist "backend\.venv" (
     echo [OK] Backend dependencies installed
 ) else (
     echo [OK] Backend environment exists
+    echo [INFO] Syncing backend dependencies...
+    pushd backend
+    uv sync --no-install-project
+    popd
 )
 echo.
 

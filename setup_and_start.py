@@ -261,7 +261,7 @@ def check_and_install_dependencies():
         print("請先安裝以下工具：\n")
 
         if 'Python' in missing_required:
-            print("  Python 3.9+")
+            print("  Python 3.11+")
             print("  下載: https://www.python.org/downloads/")
             print()
 
@@ -431,6 +431,13 @@ def start_services(ffmpeg_path=None):
 def main():
     """主函數"""
     print_header()
+
+    # 本腳本由實際使用的 Python 執行，先確認版本符合 pyproject 要求
+    if sys.version_info < (3, 11):
+        current = f"{sys.version_info.major}.{sys.version_info.minor}"
+        print(f"[錯誤] 需要 Python 3.11 以上，目前為 {current}")
+        print("請安裝 Python 3.11+ 後重新執行：https://www.python.org/downloads/")
+        sys.exit(1)
 
     try:
         # 檢查並安裝依賴

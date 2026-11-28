@@ -21,6 +21,12 @@ if ! command -v node &> /dev/null; then
     exit 1
 fi
 
+# 檢查 ffmpeg（影格擷取必需）
+if ! command -v ffmpeg &> /dev/null; then
+    echo "[錯誤] 找不到 ffmpeg，請先安裝（macOS: brew install ffmpeg）"
+    exit 1
+fi
+
 # 檢查後端虛擬環境
 if [ ! -d "backend/.venv" ]; then
     echo "[提示] 首次運行，正在初始化後端環境..."
@@ -28,6 +34,15 @@ if [ ! -d "backend/.venv" ]; then
     uv venv
     cd ..
 fi
+
+# 同步後端依賴
+echo "[提示] 同步後端依賴..."
+cd backend
+if ! uv sync --no-install-project; then
+    echo "[錯誤] 後端依賴安裝失敗"
+    exit 1
+fi
+cd ..
 
 # 檢查前端依賴
 if [ ! -d "frontend/node_modules" ]; then
