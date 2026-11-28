@@ -16,6 +16,11 @@ from pathlib import Path
 from datetime import datetime
 from typing import Dict, List
 
+from dotenv import load_dotenv
+
+# 前端未填 AI 金鑰時，改用 backend/.env 的設定（必須在服務初始化之前載入）
+load_dotenv(Path(__file__).parent / ".env")
+
 from models.schemas import (
     VideoInfoRequest,
     VideoInfoResponse,
