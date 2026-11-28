@@ -278,6 +278,17 @@ ERROR: [youtube] XXXXX: The page needs to be reloaded.
 2. 確認該影片真的有 1080p 格式：`uv run yt-dlp -F <URL>`
 3. 舊版程式會沿用已下載的檔案；目前版本已強制覆寫。若仍重複，先刪除 `storage/videos/<video_id>.mp4` 再重跑
 
+### AI 翻譯失敗（任務停在約 69%）
+
+**現象**: 任務狀態變成 `failed`，錯誤訊息包含 `401`、`insufficient_quota` 或 `model not found`。
+
+**原因**: 金鑰無效、額度不足或模型名稱錯誤。自 2026-11-28 起，AI 翻譯失敗會直接讓任務失敗，**不會**再靜默改用原文或 Google 翻譯。
+
+**處理**:
+1. 確認金鑰：前端輸入的優先，留空才用 `backend/.env`
+2. 確認模型可用：`curl https://api.openai.com/v1/models -H "Authorization: Bearer $OPENAI_API_KEY"`
+3. 若只想先產出字幕，取消勾選「AI 翻譯 & 生成 AI 影片大綱」，改走 Google 翻譯
+
 ## 文件索引
 
 | 文件 | 內容 |
@@ -296,6 +307,8 @@ ERROR: [youtube] XXXXX: The page needs to be reloaded.
 - AI API Key 優先用前端表單輸入的內容；留空時改用 `backend/.env`（後端啟動時載入）。兩者都不會寫入伺服器。
 - 預設 OpenAI 模型為 `gpt-6.2-sol`；思考強度可用 `OPENAI_REASONING_EFFORT` 設定（`low` / `medium` / `high`，預設 `low`）。
 - Whisper 字幕生成目前必須在前端填寫 OpenAI Key（前端會擋空值），不會套用 `.env`。
+- AI 翻譯失敗時任務會標記為 `failed`（不再用原文或 Google 翻譯補齊後回報成功）。
+- AI 大綱失敗目前只記 log 並略過，任務仍為完成。
 - 翻譯快取與 Groq Whisper 尚未包含在此版本。
 
 ## 未來改進

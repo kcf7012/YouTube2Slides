@@ -459,29 +459,21 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                 )
 
             if request.generate_outline and request.ai_provider:
-                try:
-                    log_job_progress(
-                        job_id,
-                        step="translate",
-                        progress=69,
-                        message=f"使用 {request.ai_provider.value} 翻譯字幕..."
-                    )
-                    translated_subtitle_texts = ai_translator.translate_batch(
-                        original_subtitle_texts,
-                        source_lang=primary_lang,
-                        target_lang=request.translate_to,
-                        provider=request.ai_provider,
-                        model=request.ai_model,
-                        api_key=request.api_key
-                    )
-                except Exception as e:
-                    print(f"AI translation failed, falling back to Google Translate: {str(e)}")
-                    translated_subtitle_texts = translator.batch_translate(
-                        original_subtitle_texts,
-                        source_lang=primary_lang,
-                        target_lang=request.translate_to,
-                        progress_callback=translation_progress
-                    )
+                log_job_progress(
+                    job_id,
+                    step="translate",
+                    progress=69,
+                    message=f"使用 {request.ai_provider.value} 翻譯字幕..."
+                )
+                # AI 翻譯失敗時讓任務失敗，不靜默改用 Google 翻譯
+                translated_subtitle_texts = ai_translator.translate_batch(
+                    original_subtitle_texts,
+                    source_lang=primary_lang,
+                    target_lang=request.translate_to,
+                    provider=request.ai_provider,
+                    model=request.ai_model,
+                    api_key=request.api_key
+                )
             else:
                 translated_subtitle_texts = translator.batch_translate(
                     original_subtitle_texts,
