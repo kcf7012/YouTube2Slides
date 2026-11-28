@@ -78,7 +78,8 @@ class FrameExtractor:
         resolution_map = {
             "360": 360,
             "480": 480,
-            "720": 720
+            "720": 720,
+            "1080": 1080
         }
         height = resolution_map.get(resolution, 720)
         total_frames = len(timestamps)

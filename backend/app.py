@@ -548,8 +548,11 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             message="壓縮影格與整理字幕..."
         )
         total_frames = len(frames_data)
+        # 壓縮寬度需配合畫質，否則 1080p 影格會被壓回 1280 寬
+        frame_max_widths = {"360": 640, "480": 854, "720": 1280, "1080": 1920}
+        max_frame_width = frame_max_widths.get(request.quality.value, 1280)
         for i, frame in enumerate(frames_data):
-            frame_extractor.compress_frame(frame['path'], quality=85)
+            frame_extractor.compress_frame(frame['path'], quality=85, max_width=max_frame_width)
             if translated_subtitle_texts and i < len(translated_subtitle_texts):
                 frame['subtitle_translated'] = translated_subtitle_texts[i]
 

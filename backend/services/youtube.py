@@ -63,7 +63,7 @@ class YouTubeService:
         Download YouTube video with specified quality
         Args:
             url: YouTube video URL
-            quality: Video quality (360, 480, 720)
+            quality: Video quality (360, 480, 720, 1080)
             progress_callback: Callback function(progress_percent) for download progress
         Returns:
             Dict with video_path and video_id
@@ -72,12 +72,19 @@ class YouTubeService:
         output_path = self.download_path / f"{video_id}.mp4"
 
         # Quality format mapping
-        format_map = {
-            "360": "best[height<=360]",
-            "480": "best[height<=480]",
-            "720": "best[height<=720]",
-            "1080": "best[height<=1080]",
+        quality_heights = {
+            "360": 360,
+            "480": 480,
+            "720": 720,
+            "1080": 1080,
         }
+        max_height = quality_heights.get(quality, 720)
+        # 優先挑 h264（avc1）以確保最大相容性，找不到才退而求其次
+        video_format = (
+            f"bestvideo[height<={max_height}][vcodec^=avc1]+bestaudio[ext=m4a]"
+            f"/bestvideo[height<={max_height}]+bestaudio"
+            f"/best[height<={max_height}]"
+        )
 
         def progress_hook(d):
             if progress_callback and d['status'] == 'downloading':
@@ -91,8 +98,10 @@ class YouTubeService:
                 progress_callback(percent)
 
         # 不同客戶端配置，用於處理 SABR 串流問題
+        # 預設客戶端排第一：新版 yt-dlp 能取得完整格式（含 1080p）；
+        # android 客戶端對部分影片只提供 360p，故僅作為備援
         client_configs = [
-            # 嘗試 Android 客戶端（通常最穩定）
+            {},
             {
                 'extractor_args': {
                     'youtube': {
@@ -100,7 +109,6 @@ class YouTubeService:
                     }
                 }
             },
-            # 嘗試 TV 客戶端
             {
                 'extractor_args': {
                     'youtube': {
@@ -108,7 +116,6 @@ class YouTubeService:
                     }
                 }
             },
-            # 最後嘗試 web 客戶端（最通用但可能被阻擋）
             {
                 'extractor_args': {
                     'youtube': {
@@ -122,8 +129,10 @@ class YouTubeService:
 
         for i, client_config in enumerate(client_configs):
             ydl_opts = {
-                'format': 'bestvideo[height<=720]+bestaudio/best[height<=720]',
+                'format': video_format,
                 'outtmpl': str(output_path),
+                # 既有檔案可能是舊畫質，必須重新下載
+                'overwrites': True,
                 'quiet': False,
                 'no_warnings': True,
                 'progress_hooks': [progress_hook],
@@ -143,16 +152,9 @@ class YouTubeService:
                     'quality': quality
                 }
             except Exception as e:
-                error_str = str(e)
                 last_error = e
-
-                # 如果是 403 錯誤，嘗試下一個客戶端
-                if 'HTTP Error 403' in error_str or '403' in error_str:
-                    print(f"Client {i+1} failed with 403, trying next client...")
-                    continue
-                # 其他錯誤直接拋出
-                else:
-                    raise Exception(f"Failed to download video: {error_str}")
+                print(f"Client {i+1} failed: {str(e)[:200]}, trying next client...")
+                continue
 
         # 所有客戶端都失敗
         raise Exception(f"Failed to download video after trying all clients: {str(last_error)}")
