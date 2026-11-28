@@ -2,13 +2,24 @@ import React, { useState, useEffect } from 'react';
 import './VideoInput.css';
 import { getSettings, saveSettings, getDefaultSettings } from '../utils/settingsManager';
 
+const DEFAULT_OPENAI_MODEL = 'gpt-6.2-sol';
+const OPENAI_MODELS = [
+  { value: 'gpt-6.2-sol', label: 'GPT-6.2 Sol (Latest - Recommended)' },
+  { value: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
+  { value: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
+  { value: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
+  { value: 'gpt-6-sol', label: 'GPT-6 Sol' },
+  { value: 'gpt-6-luna', label: 'GPT-6 Luna' },
+  { value: 'gpt-5.4-mini', label: 'GPT-5.4 Mini (較便宜)' }
+];
+
 function VideoInput({ onSubmit }) {
   const [url, setUrl] = useState('');
   const [quality, setQuality] = useState('720');
   const [translateTo, setTranslateTo] = useState('');
   const [generateOutline, setGenerateOutline] = useState(false);
   const [aiProvider, setAiProvider] = useState('openai');
-  const [aiModel, setAiModel] = useState('gpt-4o-mini');
+  const [aiModel, setAiModel] = useState(DEFAULT_OPENAI_MODEL);
   const [apiKey, setApiKey] = useState('');
   const [screenshotPosition, setScreenshotPosition] = useState('middle');
   const [screenshotOffset, setScreenshotOffset] = useState(0);
@@ -28,7 +39,12 @@ function VideoInput({ onSubmit }) {
       if (savedSettings.screenshotOffset !== undefined) setScreenshotOffset(savedSettings.screenshotOffset);
       if (savedSettings.generateOutline !== undefined) setGenerateOutline(savedSettings.generateOutline);
       if (savedSettings.aiProvider) setAiProvider(savedSettings.aiProvider);
-      if (savedSettings.aiModel) setAiModel(savedSettings.aiModel);
+      if (savedSettings.aiModel) {
+        // 舊設定可能存著已下架的模型（例如 gpt-4o-mini），改用預設值
+        const isStaleOpenAI = (savedSettings.aiProvider || 'openai') === 'openai'
+          && !OPENAI_MODELS.some((m) => m.value === savedSettings.aiModel);
+        setAiModel(isStaleOpenAI ? DEFAULT_OPENAI_MODEL : savedSettings.aiModel);
+      }
       if (savedSettings.apiKey) setApiKey(savedSettings.apiKey);
       if (savedSettings.useAiTranscription !== undefined) setUseAiTranscription(savedSettings.useAiTranscription);
       if (savedSettings.whisperApiKey) setWhisperApiKey(savedSettings.whisperApiKey);
@@ -51,7 +67,7 @@ function VideoInput({ onSubmit }) {
       if (data.models && data.models.length > 0) {
         setOllamaModels(data.models);
         // Set first model as default if no model is selected
-        if (!aiModel || aiModel === 'gpt-4o-mini' || aiModel === 'claude-sonnet-4-5-20250929') {
+        if (!aiModel || aiModel.startsWith('gpt-') || aiModel === 'claude-sonnet-4-5-20250929') {
           setAiModel(data.models[0].name);
         }
       } else {
@@ -117,7 +133,7 @@ function VideoInput({ onSubmit }) {
     setAiProvider(provider);
     // Set default model based on provider
     if (provider === 'openai') {
-      setAiModel('gpt-4o-mini');
+      setAiModel(DEFAULT_OPENAI_MODEL);
     } else if (provider === 'claude') {
       setAiModel('claude-sonnet-4-5-20250929');
     } else if (provider === 'gemini') {
@@ -131,13 +147,7 @@ function VideoInput({ onSubmit }) {
   const getModelOptions = () => {
     switch (aiProvider) {
       case 'openai':
-        return [
-          { value: 'gpt-4o', label: 'GPT-4o (Latest)' },
-          { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Recommended)' },
-          { value: 'gpt-4-turbo', label: 'GPT-4 Turbo' },
-          { value: 'gpt-4', label: 'GPT-4' },
-          { value: 'gpt-3.5-turbo', label: 'GPT-3.5 Turbo (Fastest)' }
-        ];
+        return OPENAI_MODELS;
       case 'claude':
         return [
           { value: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5 (Latest)' },

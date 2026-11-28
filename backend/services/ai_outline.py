@@ -118,21 +118,30 @@ class AIOutlineService:
             from openai import OpenAI
 
             client = OpenAI(api_key=used_api_key)
-            model_name = model or "gpt-4o-mini"
+            model_name = model or "gpt-6.2-sol"
+
+            # GPT-5/6 支援思考強度，可用 OPENAI_REASONING_EFFORT 調整（low/medium/high）
+            reasoning_kwargs = {}
+            if model_name.startswith(("gpt-5", "gpt-6")):
+                reasoning_kwargs["reasoning"] = {"effort": os.getenv("OPENAI_REASONING_EFFORT", "low")}
 
             prompt = self._prepare_prompt(video_title, video_description, subtitles)
 
-            response = client.chat.completions.create(
+            response = client.responses.create(
                 model=model_name,
-                messages=[
-                    {"role": "system", "content": "你是一個專業的影片內容分析助手，擅長從字幕和描述中提取關鍵資訊並生成結構化大綱。"},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.7,
-                max_tokens=2000
+                instructions="你是一個專業的影片內容分析助手，擅長從字幕和描述中提取關鍵資訊並生成結構化大綱。",
+                input=prompt,
+                max_output_tokens=8000,
+                **reasoning_kwargs
             )
 
-            outline_text = response.choices[0].message.content
+            if response.status == "incomplete":
+                reason = response.incomplete_details.reason if response.incomplete_details else "unknown"
+                raise Exception(f"OpenAI response incomplete: {reason}")
+
+            outline_text = response.output_text
+            if not outline_text:
+                raise Exception("OpenAI returned no text")
 
             return {
                 "provider": "openai",
