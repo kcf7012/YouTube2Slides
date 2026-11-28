@@ -15,6 +15,7 @@ import {
   reorderHistory
 } from '../utils/historyManager';
 import { deleteVideo } from '../api/api';
+import { isBackendVideoId } from '../utils/videoId';
 
 function Sidebar({ onSelectHistory, onGoHome, currentJobId }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -76,33 +77,31 @@ function Sidebar({ onSelectHistory, onGoHome, currentJobId }) {
       return;
     }
 
-    // Get videoId from result object or fallback to jobId
-    const videoId = item.videoId || (item.result && item.result.video_id) || item.jobId;
-
-    if (!videoId) {
-      console.error('No video ID found in history item');
-      return;
-    }
+    // Only a real 11-char YouTube ID can address backend files; jobId is not one.
+    const rawVideoId = item.videoId || (item.result && item.result.video_id) || null;
+    const videoId = isBackendVideoId(rawVideoId) ? rawVideoId : null;
 
     // Confirm deletion
     if (!window.confirm(`確定要刪除「${item.title}」嗎？\n\n這將同時刪除本地儲存的影片和圖片檔案。`)) {
       return;
     }
 
-    try {
-      // Call backend API to delete files (pass videoId, not jobId)
-      await deleteVideo(videoId);
-      console.log('Video files deleted successfully');
-
-      // Delete from localStorage
-      if (deleteHistoryItemStorage(index)) {
-        const updatedHistory = getHistory();
-        setHistory(updatedHistory);
-        console.log('History item deleted successfully');
+    if (videoId) {
+      try {
+        await deleteVideo(videoId);
+        console.log('Video files deleted successfully');
+      } catch (error) {
+        // 後端已無檔案或暫時失敗都不該卡住本地清理
+        console.warn('Backend delete failed; removing local entry only:', error);
+        alert('本機記錄已移除；伺服器檔案清除失敗，下次同步可能再次出現。');
       }
-    } catch (error) {
-      console.error('Failed to delete video files:', error);
-      alert('刪除檔案失敗，請稍後再試');
+    }
+
+    // Delete from localStorage
+    if (deleteHistoryItemStorage(index)) {
+      const updatedHistory = getHistory();
+      setHistory(updatedHistory);
+      console.log('History item deleted successfully');
     }
   };
 
@@ -117,8 +116,9 @@ function Sidebar({ onSelectHistory, onGoHome, currentJobId }) {
 
     // Delete all videos from backend
     for (const item of currentHistory) {
-      // Get videoId from result object or fallback to jobId
-      const videoId = item.videoId || (item.result && item.result.video_id) || item.jobId;
+      // Only a real 11-char YouTube ID can address backend files
+      const rawVideoId = item.videoId || (item.result && item.result.video_id) || null;
+      const videoId = isBackendVideoId(rawVideoId) ? rawVideoId : null;
 
       if (videoId) {
         try {

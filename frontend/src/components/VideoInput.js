@@ -92,12 +92,6 @@ function VideoInput({ onSubmit }) {
       return;
     }
 
-    // Validation: Check if Whisper API key is provided when AI transcription is enabled
-    if (useAiTranscription && !whisperApiKey.trim()) {
-      alert('請輸入 OpenAI API Key 以使用 AI 字幕生成');
-      return;
-    }
-
     // Save current settings
     const currentSettings = {
       quality,

@@ -204,6 +204,7 @@ function SlideViewer({ result, onReset }) {
         )}
         <p>
           第 {currentSlide + 1} 張，共 {total_frames} 張
+          {result?.frames_skipped > 0 && `（${result.frames_skipped} 張未壓縮）`}
         </p>
         <div className="header-actions">
           <button onClick={onReset} className="reset-btn">

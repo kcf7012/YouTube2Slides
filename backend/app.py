@@ -20,6 +20,19 @@ from typing import Dict, List
 
 from dotenv import load_dotenv
 
+from video_slots import acquire_video_slot, release_video_slot
+from paths import (
+    STORAGE_DIR,
+    VIDEOS_DIR,
+    FRAMES_DIR,
+    SUBTITLES_DIR,
+    RESULTS_DIR,
+    ensure_dirs,
+    public_path,
+    from_public,
+    is_valid_video_id,
+)
+
 # 前端未填 AI 金鑰時，改用 backend/.env 的設定（必須在服務初始化之前載入）
 load_dotenv(Path(__file__).parent / ".env")
 
@@ -34,16 +47,6 @@ if _reasoning_effort not in VALID_REASONING_EFFORTS:
     )
 os.environ["OPENAI_REASONING_EFFORT"] = _reasoning_effort
 
-from paths import (
-    STORAGE_DIR,
-    VIDEOS_DIR,
-    FRAMES_DIR,
-    SUBTITLES_DIR,
-    RESULTS_DIR,
-    ensure_dirs,
-    public_path,
-    from_public,
-)
 from models.schemas import (
     VideoInfoRequest,
     VideoInfoResponse,
@@ -99,13 +102,6 @@ jobs: Dict[str, Dict] = {}
 
 HISTORY_MAX_ENTRIES = 200  # Increased to keep more history events
 ensure_dirs()
-
-# YouTube video IDs are exactly 11 chars of [A-Za-z0-9_-]
-VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
-
-
-def is_valid_video_id(video_id: str) -> bool:
-    return bool(VIDEO_ID_PATTERN.fullmatch(video_id or ""))
 
 
 def save_result_to_file(job_id: str, video_id: str, result_data: dict):
@@ -201,6 +197,9 @@ async def process_video(request: ProcessVideoRequest, background_tasks: Backgrou
     Process YouTube video and extract frames with subtitles
     This creates a background job and returns job_id
     """
+    if request.translate_to and not re.fullmatch(r"[A-Za-z-]{2,10}", request.translate_to):
+        raise HTTPException(status_code=400, detail="Invalid translate_to")
+
     job_id = str(uuid.uuid4())
 
     # Create job entry
@@ -238,6 +237,8 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
     Background task to process video
     Note: This is a sync function because all the processing is synchronous
     """
+    video_id = None
+    holds_slot = False
     try:
         log_job_progress(
             job_id,
@@ -258,6 +259,10 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
         video_info = youtube_service.get_video_info(request.url)
         video_id = video_info['id']
         title = video_info['title']
+
+        if not acquire_video_slot(video_id):
+            raise Exception("此影片正在處理中，請等待目前任務完成")
+        holds_slot = True
         log_job_progress(
             job_id,
             step="metadata",
@@ -304,7 +309,14 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             progress=38,
             message="取得字幕中..."
         )
-        if request.use_ai_transcription and request.whisper_api_key:
+        # 前端未填 Whisper key 時，改用 backend/.env 的 OPENAI_API_KEY
+        whisper_api_key = (request.whisper_api_key or "").strip() or os.getenv("OPENAI_API_KEY")
+        if request.use_ai_transcription and not whisper_api_key:
+            raise Exception(
+                "已啟用 AI 字幕生成，但找不到 OpenAI API Key"
+                "（前端未填，backend/.env 也沒有 OPENAI_API_KEY）"
+            )
+        if request.use_ai_transcription:
             log_job_progress(
                 job_id,
                 step="ai_transcription",
@@ -315,7 +327,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                 transcription_result = audio_transcription_service.transcribe_video(
                     video_path=video_path,
                     video_id=video_id,
-                    api_key=request.whisper_api_key,
+                    api_key=whisper_api_key,
                     language=None  # Auto-detect
                 )
 
@@ -334,7 +346,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                     job_id,
                     step="ai_transcription",
                     progress=38,
-                    message=f"Whisper 失敗 ({str(e)}), 改用 YouTube 字幕..."
+                    message=f"Whisper 失敗 ({str(e)[:120]}), 改用 YouTube 字幕..."
                 )
 
                 subtitle_data = youtube_service.download_subtitles(
@@ -374,7 +386,9 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             subtitle_auto_flags = subtitle_data.get('is_auto_generated', {})
 
             if not subtitles:
-                raise Exception("No subtitles available for this video. Try enabling 'AI字幕生成' option.")
+                raise Exception(
+                    "這部影片沒有可用的字幕；請改勾「使用 AI 生成字幕」或指定字幕語言"
+                )
 
             primary_lang = list(subtitles.keys())[0]
             subtitle_path = subtitles[primary_lang]
@@ -455,6 +469,11 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             offset=request.screenshot_offset,
             position=request.screenshot_position.value
         )
+        if not keyframe_timestamps:
+            raise Exception(
+                "這部影片解析不到任何字幕段落，無法產生影格；"
+                "請改勾「使用 AI 生成字幕」或指定字幕語言"
+            )
         log_job_progress(
             job_id,
             step="keyframe_selection",
@@ -576,6 +595,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
         # 壓縮寬度需配合畫質，否則 1080p 影格會被壓回 1280 寬
         frame_max_widths = {"360": 640, "480": 854, "720": 1280, "1080": 1920}
         max_frame_width = frame_max_widths.get(request.quality.value, 1280)
+        skipped_frames = 0
         for i, frame in enumerate(frames_data):
             try:
                 frame_path = from_public(frame['path'])
@@ -583,7 +603,11 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                     str(frame_path), quality=85, max_width=max_frame_width
                 )
                 frame['size_bytes'] = frame_path.stat().st_size
+            except (ValueError, FileNotFoundError):
+                # 路徑契約或檔案遺失屬於資料一致性問題，讓任務失敗
+                raise
             except Exception as e:
+                skipped_frames += 1
                 print(f"[WARN] Frame compression skipped for {frame.get('filename')}: {e}")
             if translated_subtitle_texts and i < len(translated_subtitle_texts):
                 frame['subtitle_translated'] = translated_subtitle_texts[i]
@@ -598,11 +622,14 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                     progress=job_progress,
                     message=f"壓縮影格... {i+1}/{total_frames}"
                 )
+        optimize_message = "影格最佳化完成"
+        if skipped_frames:
+            optimize_message += f"，{skipped_frames} 張未壓縮"
         log_job_progress(
             job_id,
             step="frame_optimize",
             progress=90,
-            message="影格最佳化完成"
+            message=optimize_message
         )
         ai_outline = None
         ai_provider_used = None
@@ -655,6 +682,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             processing_time=processing_time,
             ai_outline=ai_outline,
             ai_provider=ai_provider_used,
+            frames_skipped=skipped_frames,
             translated_subtitle=public_path(Path(translated_subtitle_path)) if translated_subtitle_path else None
         )
 
@@ -683,6 +711,10 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             status=JobStatus.FAILED,
             message=f"處理失敗: {str(e)}"
         )
+
+    finally:
+        if holds_slot and video_id:
+            release_video_slot(video_id)
 
 
 

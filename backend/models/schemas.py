@@ -104,6 +104,7 @@ class ProcessVideoResponse(BaseModel):
     ai_outline: Optional[str] = None
     translated_subtitle: Optional[str] = None
     ai_provider: Optional[str] = None
+    frames_skipped: int = 0
 
 
 class TranslateRequest(BaseModel):
