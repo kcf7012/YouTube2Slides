@@ -1,5 +1,8 @@
 # 升級 Python 以及套件管理指南
 
+> 狀態（2026-11-28）：本專案已完成升級（Python 3.11、`yt-dlp==2026.11.23`）。
+> 以下保留為操作參考，不需要再執行一次；新機器照「快速啟動說明」即可。
+
 ## 1️⃣ 直接使用 **uv**（最簡單、最可靠的方式）
 
 | 步驟 | 指令 | 說明 |
@@ -24,7 +27,7 @@
 ```text
 fastapi>=0.104.1
 uvicorn[standard]>=0.24.0
-yt-dlp==2025.10.14
+yt-dlp==2026.11.23
 ffmpeg-python>=0.2.0
 pillow>=10.1.0
 deep-translator>=1.11.4
@@ -65,7 +68,7 @@ uv pip freeze > requirements.txt
 ```powershell
 # PowerShell (Windows)
 cd backend
-uv pip freeze -r requirements.txt
+uv pip freeze > requirements.txt
 ```
 
 `requirements.txt` 會列出目前 **.venv** 中實際安裝的套件與版本（例如 `fastapi==0.104.2`），在升級 Python 後只要執行：
@@ -138,6 +141,26 @@ uv run uvicorn app:app --reload --host 0.0.0.0 --port 8000
 | 匯出 requirements | `uv export -f requirements.txt -o requirements.txt` | `uv export -f requirements.txt -o requirements.txt` |
 
 ---
+
+## 實務注意：`uv add -U yt-dlp` 不會升級被釘死的版本
+
+`pyproject.toml` 若寫 `yt-dlp==2025.10.14`，`uv add -U yt-dlp` 會**升級其他所有套件**，
+但 yt-dlp 仍維持原版本（`-U` 是升級全部，版本約束仍然生效）。2026-11-28 實測結果：
+
+```
+- uvicorn==0.47.0  → 0.54.0
+- yt-dlp==2025.10.14  (不變)
+```
+
+正確做法是先還原 lock，再指定版本：
+
+```bash
+git restore backend/uv.lock
+cd backend
+uv add "yt-dlp==<最新版>"
+```
+
+另外 uv 0.6.16 不支援 `uv add yt-dlp@latest`（會被當成路徑），需先查 PyPI 版本再釘版。
 
 ## 小結
 

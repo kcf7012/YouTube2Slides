@@ -14,29 +14,32 @@
 
 ### 解決方案
 
-#### 已實作：多重客戶端重試機制（2025-05-17）
+#### 已實作：多重客戶端重試機制（2026-05-17，2026-11-28 調整順序）
 
 在 `backend/services/youtube.py` 中實作了多重客戶端重試機制，依序嘗試：
-1. **Android 客戶端** - 通常最穩定
-2. **TV 客戶端** - 備用選項
-3. **Web 客戶端** - 最後選項
+1. **預設客戶端** - 新版 yt-dlp 能取得完整格式（含 1080p）
+2. **Android 客戶端** - 備援（對部分影片只提供 360p）
+3. **TV 客戶端**
+4. **Web 客戶端**
 
 ```python
 # 不同客戶端配置，用於處理 SABR 串流問題
 client_configs = [
+    {},
     {'extractor_args': {'youtube': {'player_client': ['android']}}},
     {'extractor_args': {'youtube': {'player_client': ['tv']}}},
     {'extractor_args': {'youtube': {'player_client': ['web']}}},
 ]
 ```
 
-如果某個客戶端返回 403，會自動嘗試下一個客戶端。
+任何客戶端失敗都會嘗試下一個（不再只限 403）。同樣的重試也套用在
+`get_video_info()`、`_extract_video_id()` 與 `download_subtitles()`。
 
 #### 其他選項
 
 | 步驟 | 操作 | 為什麼<br/>(說明) |
 |------|------|-------------------|
-| **1️⃣ 更新 yt‑dlp** | ```bash\nuv add -U yt-dlp   # 或 pip install -U yt-dlp\n```<br>確保安裝的是 **最新的發行版**（截至 2026‑05‑17 已是 `2025.12.x` 或 `2026.02.x`），新版已加入 **SABR 流支援**，能解析出正確的分段 URL，避免 403。 | 新版會解析 YouTube 產生的 `sabr` 片段 URL，產生有效的下載連結。 |
+| **1️⃣ 更新 yt‑dlp** | ```bash\nuv add -U yt-dlp   # 或 pip install -U yt-dlp\n```<br>確保安裝的是 **最新的發行版**（截至 2026‑11‑28 為 `2026.11.23`），新版已加入 **SABR 流支援**，能解析出正確的分段 URL，避免 403。注意：`pyproject.toml` 若用 `==` 釘死版本，`uv add -U yt-dlp` 不會升級它，需改用 `uv add "yt-dlp==<版本>"`。 | 新版會解析 YouTube 產生的 `sabr` 片段 URL，產生有效的下載連結。 |
 | **2️⃣ 升級 Python** (可選) | ```bash\nuv python install 3.11\nuv sync   # 重新安裝依賴\n``` | 移除「Python 3.9 已棄用」的警告，確保未來 yt‑dlp 與其他套件不因語法差異而失效。 |
 | **3️⃣ 手動指定保守的 format** (若仍失敗) | 在 `backend/services/youtube.py` `download_video` 的 `ydl_opts` 改為：```python\n'format': 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]',\n``` | 讓 yt‑dlp 優先挑選單一合併檔（mp4），避免需要分段或 DASH 的 Web‑client 格式。 |
 | **4️⃣ 加上 `geo_bypass` / cookies** (若影片受區域或年齡限制) | 在 `ydl_opts` 中加入：```python\n'geo_bypass': True,\n# 'cookies': str(Path('../cookies.txt'))\n``` | 某些影片僅在特定區域可下載或需要登入，`geo_bypass` 會自動繞過區域限制，cookies 則可取得已登入的授權。 |
@@ -72,21 +75,43 @@ Exception: No subtitles available for this video. Try enabling 'AI字幕生成' 
 
 ---
 
-## 實作範例 (只需調整 `download_video` 的 `ydl_opts`)
+## 實作範例（現行 `download_video` 的 `ydl_opts`）
+
 ```python
+quality_heights = {"360": 360, "480": 480, "720": 720, "1080": 1080}
+max_height = quality_heights.get(quality, 720)
+
+# 優先挑 h264（avc1）以確保最大相容性
+video_format = (
+    f"bestvideo[height<={max_height}][vcodec^=avc1]+bestaudio[ext=m4a]"
+    f"/bestvideo[height<={max_height}]+bestaudio"
+    f"/best[height<={max_height}]"
+)
+
 ydl_opts = {
-    # 若已升級到支援 SABR 的 yt‑dlp，原本的 format 可以保留。
-    # 若需要保守做法，可改成以下設定：
-    'format': 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]',
+    'format': video_format,
     'outtmpl': str(output_path),
+    'overwrites': True,          # 既有檔案可能是舊畫質，必須重新下載
     'quiet': False,
     'no_warnings': True,
     'progress_hooks': [progress_hook],
-    # 針對區域或年齡限制的影片
     'geo_bypass': True,
-    # 若有登入 cookies，可取消註解以下行
     # 'cookies': str(Path('../cookies.txt')),
 }
+```
+
+## 2026-11-28 補充：實際踩到的三個坑
+
+| 坑 | 現象 | 修正 |
+|---|---|---|
+| yt-dlp 預設不覆寫既有檔案 | 影片已存在（360p）時直接跳過，任務「成功」但畫質沒變 | `'overwrites': True` |
+| `compress_frame` 預設 `max_width=1280` | 1080p 影格在壓縮階段被縮回 1280×720 | `app.py` 依畫質傳入 1920 |
+| android 客戶端優先 | 該客戶端對部分影片只給 360p，成功後不會再試其他客戶端 | 改成預設客戶端優先 |
+
+驗證方式一律用 `ffprobe` 檢查輸出檔，不要只看任務狀態：
+
+```bash
+ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 storage/videos/<video_id>.mp4
 ```
 
 **後續驗證**
@@ -96,4 +121,4 @@ ydl_opts = {
 4. 成功產生 `storage/videos/<video_id>.mp4` 表示問題已解決。
 
 ---
-*以上為對錯誤原因的分析、解決方案與程式碼範例，已保存於此文件供後續升級 Python 3.11 時參考。*
+*以上分析已於 2026-11-28 以 yt-dlp `2026.11.23` 實測驗證：同一支影片可取得 1920×1080 格式並完成下載、字幕與影格擷取。*

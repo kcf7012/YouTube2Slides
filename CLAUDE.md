@@ -82,10 +82,17 @@ npm start
 - `GET /health`: 服務健康檢查
 
 **重要邏輯**:
-- **AI 翻譯觸發條件** (`app.py:456`): 需要 `request.generate_outline and request.ai_provider`
+- **AI 翻譯觸發條件** (`app.py:461`): 需要 `request.translate_to` 且 `request.generate_outline and request.ai_provider`
   - 如果勾選「AI 翻譯 & 生成 AI 影片大綱」且選擇 AI 提供商，使用 AI 翻譯
   - 否則使用 Google Translate
+  - **AI 翻譯或大綱失敗時任務會標記為 `failed`**，不會退回原文或 Google 翻譯
 - **批次翻譯優化**: `ai_translator.py` 會根據字幕平均長度自動計算最佳批次大小
+- **OpenAI 呼叫**: 使用 Responses API（`client.responses.create`），
+  `max_output_tokens` + `reasoning={"effort": ...}`；預設模型 `gpt-6.2-sol`，
+  思考強度由 `OPENAI_REASONING_EFFORT` 控制（`low`/`medium`/`high`，預設 `low`）
+- **金鑰來源**: 前端 `api_key` 優先；留空時使用 `backend/.env`（`app.py` 啟動時 `load_dotenv`）
+- **畫質**: `VideoQuality` 支援 `360`/`480`/`720`/`1080`；下載依 quality 選高度並優先 h264，
+  影格解析度與壓縮寬度同步（1080 → 1920 寬）
 
 ### 前端架構 (React)
 
@@ -131,18 +138,15 @@ npm start
 
 ### 儲存結構
 
-**storage/** 目錄（由後端管理）:
+**storage/** 目錄（由後端管理，扁平結構，以 video_id 命名）:
 ```
 storage/
-├── {job_id}/
-│   ├── video.mp4                  # 下載的影片
-│   ├── original_subtitle.srt      # 原始字幕
-│   ├── translated_subtitle.srt    # 翻譯後字幕
-│   ├── ai_outline.txt             # AI 生成的大綱
-│   └── frames/                    # 截取的影格
-│       ├── frame_0001.jpg
-│       ├── frame_0002.jpg
-│       └── ...
+├── videos/{video_id}.mp4
+├── subtitles/{video_id}.{lang}.srt
+├── subtitles/{video_id}.{lang}.translated.srt
+├── frames/{video_id}_frame_{序號}_{時間}s.jpg
+├── results/{video_id}.json        # 前端歷史記錄來源
+└── audio/{video_id}.mp3           # Whisper 暫存，轉錄後刪除
 ```
 
 **前端 localStorage**:
@@ -322,7 +326,7 @@ uv sync  # 重新同步依賴
 - `fastapi`: Web 框架
 - `yt-dlp`: YouTube 影片下載
 - `ffmpeg-python`: 影片處理
-- `deep-translator`: Google 翻譯備用
+- `deep-translator`: Google 翻譯（未勾選 AI 時使用；AI 失敗不會退回）
 - `openai`: OpenAI API (含 Whisper)
 - `anthropic`: Claude API
 - `google-generativeai`: Gemini API

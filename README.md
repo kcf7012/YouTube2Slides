@@ -87,7 +87,7 @@
 #### ▶️ 快速啟動步驟
 
 
-1️⃣ `git clone https://github.com/FlagTech/YouTube2Slides` 或直接下載、解壓縮專案
+1️⃣ `git clone https://github.com/kcf7012/YouTube2Slides` 或直接下載、解壓縮專案
 
 2️⃣ 進入 `YouTube2Slides` 資料夾
 
@@ -144,10 +144,10 @@ Content-Type: application/json
 
 {
   "url": "https://www.youtube.com/watch?v=VIDEO_ID",
-  "quality": "720",
-  "subtitle_languages": ["zh-TW", "en"],
+  "quality": "1080",
   "translate_to": "zh-TW",
-  "frame_threshold": 2.0
+  "screenshot_position": "middle",
+  "screenshot_offset": 0.0
 }
 ```
 
