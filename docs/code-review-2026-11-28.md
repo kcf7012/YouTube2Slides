@@ -9,7 +9,7 @@
 
 - `storage/results/*.json` 共 6 筆、2010 張影格，**0 張路徑失效、0 個反斜線路徑**，遷移確實生效。
 - `storage/frames/` 只剩 `.gitkeep`，無殘留扁平影格。
-- `storage/results-backup-20261128-190640/` 與 `storage/frames-migration-20261128-190640.log` 存在，且都被 `.gitignore` 命中。
+- `storage/frames-migration-20261128-190640.log` 存在（已被 `*.log` 忽略）；遷移備份已移至 `backups/results-20261128-190640/`。舊位置 `storage/results-backup-*/` 的忽略規則已補回（見第二輪 M4）。
 - 舊 result JSON 原貌為 `..\storage\frames\{video_id}_frame_0001_11.98s.jpg`；新 JSON 為 `storage/frames/{video_id}/frame_0001_6.62s.jpg`（`C2zXbxPzqu4` 是改動後才處理的，檔名已無 video_id 前綴）。
 - 遷移腳本重跑 dry-run 輸出：`flat frame files : 1`（實際是 `.gitkeep`）、`moves planned : 0`、`json rewrites : 0`。
 
