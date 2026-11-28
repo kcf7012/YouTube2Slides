@@ -13,6 +13,7 @@ import zipfile
 import io
 import json
 import os
+import re
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, List
@@ -98,6 +99,13 @@ jobs: Dict[str, Dict] = {}
 
 HISTORY_MAX_ENTRIES = 200  # Increased to keep more history events
 ensure_dirs()
+
+# YouTube video IDs are exactly 11 chars of [A-Za-z0-9_-]
+VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+def is_valid_video_id(video_id: str) -> bool:
+    return bool(VIDEO_ID_PATTERN.fullmatch(video_id or ""))
 
 
 def save_result_to_file(job_id: str, video_id: str, result_data: dict):
@@ -569,9 +577,14 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
         frame_max_widths = {"360": 640, "480": 854, "720": 1280, "1080": 1920}
         max_frame_width = frame_max_widths.get(request.quality.value, 1280)
         for i, frame in enumerate(frames_data):
-            frame_extractor.compress_frame(
-                str(from_public(frame['path'])), quality=85, max_width=max_frame_width
-            )
+            try:
+                frame_path = from_public(frame['path'])
+                frame_extractor.compress_frame(
+                    str(frame_path), quality=85, max_width=max_frame_width
+                )
+                frame['size_bytes'] = frame_path.stat().st_size
+            except Exception as e:
+                print(f"[WARN] Frame compression skipped for {frame.get('filename')}: {e}")
             if translated_subtitle_texts and i < len(translated_subtitle_texts):
                 frame['subtitle_translated'] = translated_subtitle_texts[i]
 
@@ -767,6 +780,9 @@ async def download_all_frames(video_id: str):
     """
     Download all frames for a video as a ZIP file
     """
+    if not is_valid_video_id(video_id):
+        raise HTTPException(status_code=400, detail="Invalid video_id")
+
     try:
         # 檢查兩種可能的目錄結構
         frames_dir_nested = FRAMES_DIR / video_id
@@ -816,6 +832,9 @@ async def delete_video(video_id: str):
     """
     Delete video and all associated files (frames, subtitles, results)
     """
+    if not is_valid_video_id(video_id):
+        raise HTTPException(status_code=400, detail="Invalid video_id")
+
     try:
         deleted_items = {
             "frames": 0,

@@ -3,6 +3,7 @@ Video frame extraction service using ffmpeg
 """
 import ffmpeg
 import os
+import shutil
 from typing import List, Dict, Tuple
 from pathlib import Path
 from PIL import Image
@@ -89,6 +90,12 @@ class FrameExtractor:
         # 每支影片使用自己的子資料夾，避免所有影格混在同一層
         video_dir = self.output_dir / video_id
         video_dir.mkdir(parents=True, exist_ok=True)
+
+        # 清掉同一支影片的舊影格，避免時間點變動後留下孤兒檔
+        for old_frame in video_dir.glob("frame_*.jpg"):
+            old_frame.unlink(missing_ok=True)
+        for old_frame in video_dir.glob("*.png"):
+            old_frame.unlink(missing_ok=True)
 
         for i, timestamp in enumerate(timestamps):
             try:
@@ -280,19 +287,18 @@ class FrameExtractor:
         """
         deleted_count = 0
 
+        # 縱深防禦：video_id 只能是單一檔名，且解析後必須仍在 frames/ 內
+        if not video_id or video_id in {".", ".."} or Path(video_id).name != video_id:
+            return 0
+        base_dir = self.output_dir.resolve()
+        video_dir = (self.output_dir / video_id).resolve()
+        if not video_dir.is_relative_to(base_dir):
+            return 0
+
         # 新結構：每支影片一個子資料夾
-        video_dir = self.output_dir / video_id
         if video_dir.is_dir():
-            for frame_file in video_dir.glob("*"):
-                try:
-                    frame_file.unlink()
-                    deleted_count += 1
-                except Exception as e:
-                    print(f"Warning: Failed to delete {frame_file}: {e}")
-            try:
-                video_dir.rmdir()
-            except OSError:
-                pass
+            deleted_count += sum(1 for path in video_dir.rglob("*") if path.is_file())
+            shutil.rmtree(video_dir, ignore_errors=True)
 
         # 舊結構：影格直接放在 frames/，檔名含 video_id
         for frame_file in self.output_dir.glob(f"{video_id}_frame_*.jpg"):

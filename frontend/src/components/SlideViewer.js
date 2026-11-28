@@ -13,6 +13,9 @@ function SlideViewer({ result, onReset }) {
   const translated_subtitle = result?.translated_subtitle || null;
   const frame = frames[currentSlide];
   const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
+  // 舊資料可能是 ..\storage\...；一律轉成正斜線並去掉開頭的 ../
+  const assetUrl = (path) =>
+    `${API_BASE_URL}/${String(path || '').replace(/\\/g, '/').replace(/^(\.\.\/)+/, '')}`;
 
   // Format seconds to MM:SS
   const formatTime = (seconds) => {
@@ -48,7 +51,7 @@ function SlideViewer({ result, onReset }) {
 
   const downloadCurrentFrame = async () => {
     if (!frame) return;
-    const url = `${API_BASE_URL}/${frame.path.replace(/\\/g, '/')}`;
+    const url = assetUrl(frame.path);
     await downloadFile(url, frame.filename);
   };
 
@@ -89,7 +92,7 @@ function SlideViewer({ result, onReset }) {
     if (!result?.subtitles) return;
 
     for (const [lang, path] of Object.entries(result.subtitles)) {
-      const url = `${API_BASE_URL}/${path.replace(/\\/g, '/')}`;
+      const url = assetUrl(path);
       await downloadFile(url, `${video_id}_${lang}.srt`);
       // 小延遲避免瀏覽器阻擋多個下載
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -99,7 +102,7 @@ function SlideViewer({ result, onReset }) {
   const downloadTranslatedSubtitle = async () => {
     if (!translated_subtitle) return;
 
-    const url = `${API_BASE_URL}/${translated_subtitle.replace(/\\/g, '/')}`;
+    const url = assetUrl(translated_subtitle);
     const filename = translated_subtitle.split(/[\\/]/).pop();
     await downloadFile(url, filename);
   };
@@ -220,7 +223,7 @@ function SlideViewer({ result, onReset }) {
 
         <div className="slide-content">
           <img
-            src={`${API_BASE_URL}/${frame.path.replace(/\\/g, '/')}`}
+            src={assetUrl(frame.path)}
             alt={`Slide ${currentSlide + 1}`}
             className="slide-image"
           />
@@ -264,7 +267,7 @@ function SlideViewer({ result, onReset }) {
               style={{ pointerEvents: 'auto' }}
             >
               <img
-                src={`${API_BASE_URL}/${f.path.replace(/\\/g, '/')}`}
+                src={assetUrl(f.path)}
                 alt={`Thumbnail ${index + 1}`}
                 draggable="false"
               />
