@@ -289,6 +289,19 @@ ERROR: [youtube] XXXXX: The page needs to be reloaded.
 2. 確認模型可用：`curl https://api.openai.com/v1/models -H "Authorization: Bearer $OPENAI_API_KEY"`
 3. 若只想先產出字幕，取消勾選「AI 翻譯 & 生成 AI 影片大綱」，改走 Google 翻譯
 
+### 既有影格結構升級（一次性）
+
+舊版的影格直接放在 `storage/frames/`。若你是從舊版升級，先 dry-run 再執行遷移：
+
+```bash
+python tools/migrate_frames_to_subdirs.py           # 只列出將搬移的檔案
+python tools/migrate_frames_to_subdirs.py --apply   # 實際搬移並更新結果 JSON
+```
+
+- 影格會搬到 `storage/frames/{video_id}/`，只搬不刪
+- 執行前會備份 `results/` 到 `backups/results-<timestamp>/`
+- 沒有被任何結果引用的孤兒檔預設不動，需要時加 `--include-orphans`
+
 ## 文件索引
 
 | 文件 | 內容 |
