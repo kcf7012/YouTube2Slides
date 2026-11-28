@@ -2,6 +2,7 @@
 YouTube video download and metadata extraction service
 """
 import os
+import re
 import yt_dlp
 from typing import Dict, List, Optional
 from pathlib import Path
@@ -16,32 +17,46 @@ class YouTubeService:
         """
         Extract video metadata without downloading
         """
-        ydl_opts = {
-            'quiet': True,
-            'no_warnings': True,
-            'extract_flat': False,
-        }
+        # 不同客戶端配置，用於處理 SABR 串流問題（與 download_video 一致）
+        client_configs = [
+            {'extractor_args': {'youtube': {'player_client': ['android']}}},
+            {'extractor_args': {'youtube': {'player_client': ['tv']}}},
+            {'extractor_args': {'youtube': {'player_client': ['web']}}},
+        ]
 
-        try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=False)
+        last_error = None
 
-                return {
-                    'id': info.get('id'),
-                    'title': info.get('title'),
-                    'duration': info.get('duration'),
-                    'channel': info.get('channel'),
-                    'channel_id': info.get('channel_id'),
-                    'thumbnail': info.get('thumbnail'),
-                    'description': info.get('description'),
-                    'upload_date': info.get('upload_date'),
-                    'view_count': info.get('view_count'),
-                    'like_count': info.get('like_count'),
-                    'available_subtitles': list(info.get('subtitles', {}).keys()),
-                    'automatic_captions': list(info.get('automatic_captions', {}).keys()),
-                }
-        except Exception as e:
-            raise Exception(f"Failed to get video info: {str(e)}")
+        for client_config in client_configs:
+            ydl_opts = {
+                'quiet': True,
+                'no_warnings': True,
+                'extract_flat': False,
+                **client_config,
+            }
+
+            try:
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    info = ydl.extract_info(url, download=False)
+
+                    return {
+                        'id': info.get('id'),
+                        'title': info.get('title'),
+                        'duration': info.get('duration'),
+                        'channel': info.get('channel'),
+                        'channel_id': info.get('channel_id'),
+                        'thumbnail': info.get('thumbnail'),
+                        'description': info.get('description'),
+                        'upload_date': info.get('upload_date'),
+                        'view_count': info.get('view_count'),
+                        'like_count': info.get('like_count'),
+                        'available_subtitles': list(info.get('subtitles', {}).keys()),
+                        'automatic_captions': list(info.get('automatic_captions', {}).keys()),
+                    }
+            except Exception as e:
+                last_error = e
+                continue
+
+        raise Exception(f"Failed to get video info: {str(last_error)}")
 
     def download_video(self, url: str, quality: str = "720", progress_callback=None) -> Dict:
         """
@@ -341,9 +356,28 @@ class YouTubeService:
             'retries': 3,  # Retry on errors
         }
 
+        # 不同客戶端配置，用於處理 SABR 串流問題（與 download_video 一致）
+        client_configs = [
+            {'extractor_args': {'youtube': {'player_client': ['android']}}},
+            {'extractor_args': {'youtube': {'player_client': ['tv']}}},
+            {'extractor_args': {'youtube': {'player_client': ['web']}}},
+        ]
+
+        last_error = None
+        downloaded = False
+        for client_config in client_configs:
+            try:
+                with yt_dlp.YoutubeDL({**ydl_opts, **client_config}) as ydl:
+                    ydl.download([url])
+                downloaded = True
+                break
+            except Exception as e:
+                last_error = e
+                continue
+
         try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                ydl.download([url])
+            if not downloaded:
+                raise Exception(f"Failed to download subtitles: {str(last_error)}")
 
             # Find downloaded subtitle files (check all possible variations)
             subtitle_files = {}
@@ -378,6 +412,14 @@ class YouTubeService:
         """
         Extract video ID from YouTube URL
         """
+        # 先直接從 URL 解析，避免多一次網路請求（SABR 下 web client 可能失敗）
+        match = re.search(
+            r'(?:v=|/shorts/|youtu\.be/|/embed/|/live/)([A-Za-z0-9_-]{11})',
+            url,
+        )
+        if match:
+            return match.group(1)
+
         try:
             with yt_dlp.YoutubeDL({'quiet': True}) as ydl:
                 info = ydl.extract_info(url, download=False)
